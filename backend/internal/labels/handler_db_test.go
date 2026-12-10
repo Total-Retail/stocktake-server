@@ -383,12 +383,12 @@ func TestLabelPrintingOnSharedDevice(t *testing.T) {
 	db.Exec(`INSERT INTO stores (id, store_code, store_name, ls_store_code) VALUES (?, 'S1', 'Spar One', '5002'), (?, 'S2', 'Spar Two', '5003')`, storeID, otherStore)
 	admin := uuid.NewString()
 
-	p, err := devices.CreateCounter(ctx, db, "Mascline", "+263771000001", true)
+	p, err := devices.CreateCounter(ctx, db, "Mascline", "+263771000001", devices.Permissions{PrintLabels: true})
 	if err != nil || !p.CanPrintLabels {
 		t.Fatalf("create: %+v %v", p, err)
 	}
-	c, _ := devices.CreateCounter(ctx, db, "Rudo", "+263771000003", false)
-	if _, err := devices.CreateCounter(ctx, db, "Mascline M", "+263771000001", true); err != nil {
+	c, _ := devices.CreateCounter(ctx, db, "Rudo", "+263771000003", devices.Permissions{})
+	if _, err := devices.CreateCounter(ctx, db, "Mascline M", "+263771000001", devices.Permissions{PrintLabels: true}); err != nil {
 		t.Fatalf("same number again updates: %v", err)
 	}
 	if list, _ := devices.ListCounters(ctx, db, "", ""); len(list) != 2 {

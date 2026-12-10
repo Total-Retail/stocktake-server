@@ -1,0 +1,151 @@
+name: StockCount release
+
+# Builds a StockCount release on the box for the Tenant Console (deploy/console/README.md):
+# tests, uploads the code, builds stockcount-api|web|proxy|console:<release> there, marks it
+# the current release (CONSOLE_HOME/releases/current) and (re)starts the console. Clients
+# move to it from the console (Publish again / Update all) — this workflow never touches them.
+#
+# GitHub environment "stockcount-box": secret SSH_PRIVATE_KEY; variables SSH_HOST, SSH_USER,
+# SSH_PORT, SSH_KNOWN_HOSTS, CONSOLE_HOME.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'web/**'
+      - 'nginx/**'
+      - 'console/**'
+      - 'deploy/console/**'
+      - '.github/workflows/stockcount_release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stockcount-release
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    name: Test the server and the console
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: |
+            backend/go.sum
+            console/go.sum
+      - name: Server — go vet and go test
+        working-directory: backend
+        env:
+          STOCKTAKE_TEST_DSN: postgres://postgres:ci@localhost:5432/postgres?sslmode=disable
+        run: go vet ./... && go test ./...
+      - name: Console — go vet and go test
+        working-directory: console
+        run: go vet ./... && go test -race ./...
+
+  release:
+    name: Build the release on the box
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: stockcount-box
+    env:
+      SSH_HOST: ${{ vars.SSH_HOST }}
+      SSH_PORT: ${{ vars.SSH_PORT || '22' }}
+      SSH_USER: ${{ vars.SSH_USER }}
+      CONSOLE_HOME: ${{ vars.CONSOLE_HOME || '/home/dev/stockcount' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+        run: |
+          [ -n "$SSH_HOST" ] && [ -n "$SSH_USER" ] && [ -n "$SSH_PRIVATE_KEY" ] \
+            || { echo "::error::Set SSH_HOST, SSH_USER and SSH_PRIVATE_KEY in the stockcount-box environment"; exit 1; }
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::SSH_KNOWN_HOSTS is not set: trusting the host key the server presents now."
+            ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          fi
+          cat > ~/.ssh/config <<EOF
+          Host target
+            HostName $SSH_HOST
+            Port $SSH_PORT
+            User $SSH_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            ServerAliveInterval 30
+          EOF
+          ssh target 'docker version --format "Docker {{.Server.Version}}" && docker compose version'
+
+      - name: Upload the code
+        run: |
+          echo "RELEASE=$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          tar -czf /tmp/release.tgz --exclude=node_modules --exclude=.next \
+            backend web nginx console deploy/console
+          scp /tmp/release.tgz "target:/tmp/stockcount-$GITHUB_RUN_ID.tgz"
+
+      - name: Build the images and start the console
+        run: |
+          ssh target "CONSOLE_HOME='$CONSOLE_HOME' RELEASE='$RELEASE' RUN='$GITHUB_RUN_ID' SHA='$GITHUB_SHA' bash -s" <<'EOF'
+          set -euo pipefail
+          case "$CONSOLE_HOME" in /*/*) ;; *) echo "CONSOLE_HOME must be a full path: $CONSOLE_HOME"; exit 1 ;; esac
+          [ -f "$CONSOLE_HOME/console.env" ] || { echo "Missing $CONSOLE_HOME/console.env (deploy/console/console.env.example)"; exit 1; }
+          src="$CONSOLE_HOME/src/$RELEASE"
+          rm -rf "$src" && mkdir -p "$src" "$CONSOLE_HOME/releases"
+          tar -xzf "/tmp/stockcount-$RUN.tgz" -C "$src" && rm -f "/tmp/stockcount-$RUN.tgz"
+
+          docker build -q -t "stockcount-api:$RELEASE"     "$src/backend"
+          docker build -q -t "stockcount-web:$RELEASE"     "$src/web"
+          docker build -q -t "stockcount-proxy:$RELEASE"   "$src/nginx"
+          docker build -q -t "stockcount-console:$RELEASE" "$src/console"
+
+          echo "$RELEASE $(date -u +%FT%TZ) $SHA" >> "$CONSOLE_HOME/releases/history"
+          echo "$RELEASE" > "$CONSOLE_HOME/releases/current.tmp" && mv "$CONSOLE_HOME/releases/current.tmp" "$CONSOLE_HOME/releases/current"
+          echo "Current release: $RELEASE"
+
+          if grep -qE "^CONSOLE_ADMIN_PASSWORD_HASH='?\\\$2" "$CONSOLE_HOME/console.env"; then
+            CONSOLE_IMAGE="stockcount-console:$RELEASE" docker compose -p stockcount-console \
+              -f "$src/deploy/console/docker-compose.yml" --env-file "$CONSOLE_HOME/console.env" up -d --remove-orphans
+            for i in $(seq 1 20); do
+              s="$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose -p stockcount-console -f "$src/deploy/console/docker-compose.yml" --env-file "$CONSOLE_HOME/console.env" ps -q console)" 2>/dev/null || true)"
+              [ "$s" = healthy ] && { echo "Console healthy"; break; }
+              [ "$i" = 20 ] && { echo "Console not healthy"; docker logs --tail 40 "$(docker ps -qf name=stockcount-console)"; exit 1; }
+              sleep 3
+            done
+          else
+            echo "::warning::CONSOLE_ADMIN_PASSWORD_HASH is empty in console.env: console not started."
+            echo "  echo 'a-long-password' | docker run --rm -i stockcount-console:$RELEASE hash-password"
+          fi
+
+          # Keep the last 5 releases' code and images; older images go unless a stack still uses them.
+          ls -1dt "$CONSOLE_HOME"/src/*/ | tail -n +6 | xargs -r rm -rf
+          tac "$CONSOLE_HOME/releases/history" | awk '{print $1}' | awk '!seen[$0]++' | tail -n +6 | while read -r old; do
+            for img in api web proxy console; do docker rmi "stockcount-$img:$old" >/dev/null 2>&1 || true; done
+          done
+          docker image prune -f >/dev/null
+          EOF
+
+      - name: Clean up
+        if: always()
+        run: rm -f /tmp/release.tgz ~/.ssh/deploy_key

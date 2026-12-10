@@ -3,14 +3,17 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { clsx } from 'clsx'
-import { LayoutDashboard, Store, ClipboardList, Users, Settings, LogOut, Smartphone, UserCheck } from 'lucide-react'
+import { LayoutDashboard, Store, ClipboardList, Users, Settings, LogOut, Smartphone, UserCheck, ShieldCheck } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
+import { useErp } from '@/lib/erp'
 
 const NAV = [
   { href: '/dashboard',    label: 'Dashboard',    icon: LayoutDashboard },
   { href: '/stores',       label: 'Stores',       icon: Store },
   { href: '/sessions',     label: 'Stock Counts', icon: ClipboardList },
   { href: '/staff',        label: 'Staff',        icon: UserCheck },
+  // Receipt checks at the exit (29 Nov 2026): Vantage servers only.
+  { href: '/receipt-checks', label: 'Receipt checks', icon: ShieldCheck, vantageOnly: true },
   { href: '/devices',      label: 'Devices',      icon: Smartphone },
   { href: '/admin/users',  label: 'Admin users',  icon: Users },
   { href: '/settings',     label: 'Settings',     icon: Settings },
@@ -19,6 +22,7 @@ const NAV = [
 export function Sidebar() {
   const pathname = usePathname()
   const { logout } = useAuth()
+  const erp = useErp()
 
   return (
     <aside className="w-56 min-h-screen bg-gray-900 flex flex-col">
@@ -28,7 +32,7 @@ export function Sidebar() {
       </div>
 
       <nav className="flex-1 px-3 py-4 space-y-0.5">
-        {NAV.map(({ href, label, icon: Icon }) => (
+        {NAV.filter(n => !('vantageOnly' in n) || erp.backend !== 'ls').map(({ href, label, icon: Icon }) => (
           <Link
             key={href}
             href={href}

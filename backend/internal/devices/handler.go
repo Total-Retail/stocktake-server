@@ -153,15 +153,17 @@ func (h *Handler) ListCounters(c *gin.Context) {
 // CreateCounter adds a person on the Staff page (or updates the one with that number).
 func (h *Handler) CreateCounter(c *gin.Context) {
 	var req struct {
-		Name           string `json:"name" binding:"required"`
-		Mobile         string `json:"mobile" binding:"required"`
-		CanPrintLabels bool   `json:"can_print_labels"`
+		Name             string `json:"name" binding:"required"`
+		Mobile           string `json:"mobile" binding:"required"`
+		CanPrintLabels   bool   `json:"can_print_labels"`
+		CanCheckReceipts bool   `json:"can_check_receipts"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	out, err := CreateCounter(c.Request.Context(), h.db, req.Name, auth.NormalizeMobile(req.Mobile), req.CanPrintLabels)
+	out, err := CreateCounter(c.Request.Context(), h.db, req.Name, auth.NormalizeMobile(req.Mobile),
+		Permissions{PrintLabels: req.CanPrintLabels, CheckReceipts: req.CanCheckReceipts})
 	if err != nil {
 		fail(c, err)
 		return
@@ -169,7 +171,7 @@ func (h *Handler) CreateCounter(c *gin.Context) {
 	c.JSON(http.StatusCreated, out)
 }
 
-// UpdateCounter changes a person's name, number or label-printing permission.
+// UpdateCounter changes a person's name, number or tool permissions.
 func (h *Handler) UpdateCounter(c *gin.Context) {
 	var req CounterInput
 	if err := c.ShouldBindJSON(&req); err != nil {

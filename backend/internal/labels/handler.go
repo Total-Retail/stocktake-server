@@ -83,16 +83,17 @@ func (h *Handler) RegisterCounterRoutes(rg *gin.RouterGroup) {
 // ── Who is asking ───────────────────────────────────────────────────────────
 
 type person struct {
-	ID             string
-	Name           string
-	MobileNumber   string
-	CanPrintLabels bool
+	ID               string
+	Name             string
+	MobileNumber     string
+	CanPrintLabels   bool
+	CanCheckReceipts bool
 }
 
 func (h *Handler) person(c *gin.Context) (*person, error) {
 	var rows []person
 	err := h.db.WithContext(c.Request.Context()).Raw(`
-		SELECT id, name, mobile_number, can_print_labels FROM counters WHERE id::text = ?`,
+		SELECT id, name, mobile_number, can_print_labels, can_check_receipts FROM counters WHERE id::text = ?`,
 		c.GetString("user_id")).Scan(&rows).Error
 	if err != nil {
 		return nil, err
@@ -172,6 +173,9 @@ func (h *Handler) Me(c *gin.Context) {
 		"mobile_number":            p.MobileNumber,
 		"can_print_labels":         p.CanPrintLabels,
 		"label_printing_available": h.backend != nil,
+		// Receipt Check (29 Nov 2026) needs the same Vantage server as label worksheets.
+		"can_check_receipts":       p.CanCheckReceipts,
+		"receipt_checks_available": h.backend != nil,
 		"open_stock_counts":        n,
 	})
 }

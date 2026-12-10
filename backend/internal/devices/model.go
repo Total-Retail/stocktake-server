@@ -67,15 +67,17 @@ func (CounterTag) TableName() string { return "counter_tags" }
 
 // CounterWithTag is a counter as the admin screens list it: with its active card, if any.
 type CounterWithTag struct {
-	ID             string     `json:"id"`
-	Name           string     `json:"name"`
-	MobileNumber   string     `json:"mobile_number"`
-	CanPrintLabels bool       `json:"can_print_labels"`
-	CreatedAt      time.Time  `json:"created_at"`
-	TagUID         *string    `json:"tag_uid"`
-	TagLabel       *string    `json:"tag_label"`
-	TagAssignedAt  *time.Time `json:"tag_assigned_at"`
-	TagLastUsedAt  *time.Time `json:"tag_last_used_at"`
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	MobileNumber   string `json:"mobile_number"`
+	CanPrintLabels bool   `json:"can_print_labels"`
+	// CanCheckReceipts: may use Receipt Check at the exit (29 Nov 2026).
+	CanCheckReceipts bool       `json:"can_check_receipts"`
+	CreatedAt        time.Time  `json:"created_at"`
+	TagUID           *string    `json:"tag_uid"`
+	TagLabel         *string    `json:"tag_label"`
+	TagAssignedAt    *time.Time `json:"tag_assigned_at"`
+	TagLastUsedAt    *time.Time `json:"tag_last_used_at"`
 }
 
 // DeviceView is a device as the admin portal lists it.
@@ -96,4 +98,6 @@ type RosterEntry struct {
 	SessionIDs   []string `json:"session_ids"`
 	// CanPrintLabels: the counter may use Label Printing (then SessionIDs may be empty).
 	CanPrintLabels bool `json:"can_print_labels"`
+	// CanCheckReceipts: may use Receipt Check (29 Nov 2026; then SessionIDs may be empty too).
+	CanCheckReceipts bool `json:"can_check_receipts"`
 }

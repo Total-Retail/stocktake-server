@@ -17,7 +17,7 @@ var (
 	ErrBadInput      = errors.New("a name and a mobile number are needed")
 	ErrDeviceRevoked = errors.New("this device is no longer set up for shared counting; ask a supervisor to set it up again")
 	ErrTagUnknown    = errors.New("this card is not linked to a counter; ask a supervisor to link it")
-	ErrNotOnCount    = errors.New("you are not on a stock count on this device's store, or set up for label printing; ask your supervisor to add you")
+	ErrNotOnCount    = errors.New("you are not on a stock count on this device's store, or set up for label printing or receipt checks; ask your supervisor to add you")
 )
 
 // TagInUseError is returned when a card is linked to someone else and the caller did
@@ -224,7 +224,7 @@ func CounterExists(ctx context.Context, db *gorm.DB, counterID string) (bool, er
 // counters active on that session; with q, only names or numbers containing it.
 func ListCounters(ctx context.Context, db *gorm.DB, sessionID, q string) ([]CounterWithTag, error) {
 	sql := `
-		SELECT c.id, c.name, c.mobile_number, c.can_print_labels, c.created_at,
+		SELECT c.id, c.name, c.mobile_number, c.can_print_labels, c.can_check_receipts, c.created_at,
 		       t.uid AS tag_uid, t.label AS tag_label,
 		       t.assigned_at AS tag_assigned_at, t.last_used_at AS tag_last_used_at
 		FROM counters c
@@ -258,7 +258,7 @@ func ListCounters(ctx context.Context, db *gorm.DB, sessionID, q string) ([]Coun
 func ActiveTagOwner(ctx context.Context, db *gorm.DB, uid string) (*CounterWithTag, error) {
 	var out []CounterWithTag
 	if err := db.WithContext(ctx).Raw(`
-		SELECT c.id, c.name, c.mobile_number, c.can_print_labels, c.created_at,
+		SELECT c.id, c.name, c.mobile_number, c.can_print_labels, c.can_check_receipts, c.created_at,
 		       t.uid AS tag_uid, t.label AS tag_label,
 		       t.assigned_at AS tag_assigned_at, t.last_used_at AS tag_last_used_at
 		FROM counter_tags t JOIN counters c ON c.id = t.counter_id
@@ -351,6 +351,8 @@ type Identified struct {
 	Sessions     []IdentifiedSession `json:"sessions"`
 	// CanPrintLabels: the counter may use Label Printing (24 Nov 2026).
 	CanPrintLabels bool `json:"can_print_labels"`
+	// CanCheckReceipts: the counter may use Receipt Check (29 Nov 2026).
+	CanCheckReceipts bool `json:"can_check_receipts"`
 }
 
 // sessionsFor returns the open sessions the counter is on, limited to the device's store
@@ -390,14 +392,14 @@ func Identify(ctx context.Context, db *gorm.DB, d *Device, rawUID string) (*Iden
 	if err != nil {
 		return nil, err
 	}
-	if len(sessions) == 0 && !owner.CanPrintLabels {
+	if len(sessions) == 0 && !owner.CanPrintLabels && !owner.CanCheckReceipts {
 		return nil, ErrNotOnCount
 	}
 	db.WithContext(ctx).Model(&CounterTag{}).Where("uid = ? AND active", uid).Update("last_used_at", time.Now())
 	return &Identified{
 		CounterID: owner.ID, Name: owner.Name, MobileNumber: owner.MobileNumber,
 		TagUID: uid, TagLabel: deref(owner.TagLabel), Sessions: sessions,
-		CanPrintLabels: owner.CanPrintLabels,
+		CanPrintLabels: owner.CanPrintLabels, CanCheckReceipts: owner.CanCheckReceipts,
 	}, nil
 }
 
@@ -412,22 +414,23 @@ func Roster(ctx context.Context, db *gorm.DB, d *Device) ([]RosterEntry, error) 
 		args = append(args, *d.StoreID)
 	}
 	sql := `
-		SELECT c.id AS counter_id, c.name, c.mobile_number, c.can_print_labels,
+		SELECT c.id AS counter_id, c.name, c.mobile_number, c.can_print_labels, c.can_check_receipts,
 		       t.uid AS tag_uid, t.label AS tag_label, s.id AS session_id
 		FROM counter_tags t
 		JOIN counters c ON c.id = t.counter_id
 		LEFT JOIN session_counters sc ON sc.counter_id = c.id AND sc.active
 		LEFT JOIN stock_count_sessions s ON s.id = sc.session_id AND s.status IN ?` + storeCond + `
-		WHERE t.active AND (s.id IS NOT NULL OR c.can_print_labels)
+		WHERE t.active AND (s.id IS NOT NULL OR c.can_print_labels OR c.can_check_receipts)
 		ORDER BY c.name`
 	var rows []struct {
-		CounterID      string
-		Name           string
-		MobileNumber   string
-		CanPrintLabels bool
-		TagUID         string
-		TagLabel       string
-		SessionID      *string
+		CounterID        string
+		Name             string
+		MobileNumber     string
+		CanPrintLabels   bool
+		CanCheckReceipts bool
+		TagUID           string
+		TagLabel         string
+		SessionID        *string
 	}
 	if err := db.WithContext(ctx).Raw(sql, args...).Scan(&rows).Error; err != nil {
 		return nil, err
@@ -441,7 +444,7 @@ func Roster(ctx context.Context, db *gorm.DB, d *Device) ([]RosterEntry, error) 
 			out = append(out, RosterEntry{
 				CounterID: r.CounterID, Name: r.Name, MobileNumber: r.MobileNumber,
 				TagUID: r.TagUID, TagLabel: r.TagLabel, SessionIDs: []string{},
-				CanPrintLabels: r.CanPrintLabels,
+				CanPrintLabels: r.CanPrintLabels, CanCheckReceipts: r.CanCheckReceipts,
 			})
 			i = len(out) - 1
 		}
@@ -469,29 +472,38 @@ type CounterInput struct {
 	Name           *string `json:"name"`
 	Mobile         *string `json:"mobile"`
 	CanPrintLabels *bool   `json:"can_print_labels"`
+	// CanCheckReceipts: Receipt Check at the exit (29 Nov 2026).
+	CanCheckReceipts *bool `json:"can_check_receipts"`
+}
+
+// Permissions are the Vantage Suite tools a person may use besides Stock Count.
+type Permissions struct {
+	PrintLabels   bool `json:"can_print_labels"`
+	CheckReceipts bool `json:"can_check_receipts"`
 }
 
 // CreateCounter adds a person (name + mobile, normalized by the caller), or updates the
 // one with that number: an admin adding someone already known edits them instead.
-func CreateCounter(ctx context.Context, db *gorm.DB, name, mobile string, canPrintLabels bool) (*CounterWithTag, error) {
+func CreateCounter(ctx context.Context, db *gorm.DB, name, mobile string, p Permissions) (*CounterWithTag, error) {
 	name, mobile = strings.TrimSpace(name), strings.TrimSpace(mobile)
 	if name == "" || mobile == "" {
 		return nil, ErrBadInput
 	}
 	var id string
 	err := db.WithContext(ctx).Raw(`
-		INSERT INTO counters (id, name, mobile_number, can_print_labels, created_at)
-		VALUES (gen_random_uuid(), ?, ?, ?, NOW())
+		INSERT INTO counters (id, name, mobile_number, can_print_labels, can_check_receipts, created_at)
+		VALUES (gen_random_uuid(), ?, ?, ?, ?, NOW())
 		ON CONFLICT (mobile_number) DO UPDATE
-		SET name = EXCLUDED.name, can_print_labels = EXCLUDED.can_print_labels
-		RETURNING id`, name, mobile, canPrintLabels).Scan(&id).Error
+		SET name = EXCLUDED.name, can_print_labels = EXCLUDED.can_print_labels,
+		    can_check_receipts = EXCLUDED.can_check_receipts
+		RETURNING id`, name, mobile, p.PrintLabels, p.CheckReceipts).Scan(&id).Error
 	if err != nil {
 		return nil, err
 	}
 	return getCounter(ctx, db, id)
 }
 
-// UpdateCounter changes a person's name, mobile number or label-printing permission.
+// UpdateCounter changes a person's name, mobile number or tool permissions.
 func UpdateCounter(ctx context.Context, db *gorm.DB, id string, in CounterInput, normalizeMobile func(string) string) (*CounterWithTag, error) {
 	ok, err := CounterExists(ctx, db, id)
 	if err != nil {
@@ -525,6 +537,9 @@ func UpdateCounter(ctx context.Context, db *gorm.DB, id string, in CounterInput,
 	if in.CanPrintLabels != nil {
 		updates["can_print_labels"] = *in.CanPrintLabels
 	}
+	if in.CanCheckReceipts != nil {
+		updates["can_check_receipts"] = *in.CanCheckReceipts
+	}
 	if len(updates) > 0 {
 		if err := db.WithContext(ctx).Table("counters").Where("id = ?", id).Updates(updates).Error; err != nil {
 			return nil, err
@@ -536,7 +551,7 @@ func UpdateCounter(ctx context.Context, db *gorm.DB, id string, in CounterInput,
 func getCounter(ctx context.Context, db *gorm.DB, id string) (*CounterWithTag, error) {
 	var out []CounterWithTag
 	if err := db.WithContext(ctx).Raw(`
-		SELECT c.id, c.name, c.mobile_number, c.can_print_labels, c.created_at,
+		SELECT c.id, c.name, c.mobile_number, c.can_print_labels, c.can_check_receipts, c.created_at,
 		       t.uid AS tag_uid, t.label AS tag_label,
 		       t.assigned_at AS tag_assigned_at, t.last_used_at AS tag_last_used_at
 		FROM counters c

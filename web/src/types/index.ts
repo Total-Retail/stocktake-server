@@ -62,6 +62,8 @@ export interface Counter {
   created_at: string
   // May use Label Printing in the Vantage Suite app (GET /counters, Staff page).
   can_print_labels?: boolean
+  // May use Receipt Check (security / loss control at the exit), 29 Nov 2026.
+  can_check_receipts?: boolean
   // The counter's NFC card (GET /counters only): set when one is linked.
   tag_uid?: string | null
   tag_label?: string | null
@@ -276,4 +278,57 @@ export const SESSION_STATUS_COLOURS: Record<SessionStatus, string> = {
   POSTED:         'bg-green-100 text-green-700',
   REOPENED:       'bg-orange-100 text-orange-700',
   ABORTED:        'bg-red-100 text-red-700',
+}
+
+// ── Receipt checks at the exit (29 Nov 2026, Vantage only) ──────────────────
+// Kept in Business Central (Vantage Retail receiptExitChecks); GET /receipt-checks.
+export type ReceiptCheckOutcome = 'verified' | 'discrepancy' | 'receipt_not_found'
+export type ReceiptCheckResolution = '' | 'paid_at_till' | 'items_left' | 'released' | 'escalated' | 'till_error'
+
+export interface ReceiptCheckLine {
+  line_no: number
+  kind: 'receipt' | 'extra'
+  receipt_line_no: number
+  item_no: string
+  variant_code: string
+  barcode: string
+  description: string
+  receipt_qty: number
+  seen_qty: number
+  // ok | short | over | not_checked (receipt lines); extra lines say extra
+  status: string
+  unit_price: number
+  loss_value: number
+}
+
+export interface ReceiptCheck {
+  id: string
+  check_no: string
+  receipt_id: string
+  receipt_no: string
+  receipt_ref: string
+  receipt_found: boolean
+  receipt_store_name: string
+  receipt_at: string | null
+  store_no: string
+  store_name: string
+  checker_id: string
+  checker_name: string
+  device_name: string
+  started_at: string | null
+  completed_at: string | null
+  outcome: ReceiptCheckOutcome
+  resolution: ReceiptCheckResolution
+  notes: string
+  // voided | not_a_sale | already_checked | other_store | old_receipt | refunded | offline_lookup
+  warnings: string[]
+  receipt_total: number
+  items_on_receipt: number
+  items_seen: number
+  short_qty: number
+  over_qty: number
+  extra_qty: number
+  loss_value: number
+  currency_code: string
+  lines?: ReceiptCheckLine[]
 }

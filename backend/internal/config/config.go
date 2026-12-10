@@ -51,6 +51,9 @@ type Config struct {
 	// ERP document (C4/H2). 0 turns the check off.
 	DocumentCheckMinutes int
 	ExportDir            string
+	// ReceiptMaxAgeMinutes (29 Nov 2026): Receipt Check warns the guard when a receipt
+	// is older than this (someone walking out with an old receipt). 0 turns it off.
+	ReceiptMaxAgeMinutes int
 }
 
 const (
@@ -109,6 +112,7 @@ func Load() *Config {
 		DeviceTokenDays:      getEnvInt("DEVICE_TOKEN_DAYS", 365),
 		VarianceTolerancePct: getEnvFloat("VARIANCE_TOLERANCE_PCT", 2.0),
 		DocumentCheckMinutes: int(getEnvFloat("DOCUMENT_CHECK_INTERVAL_MINUTES", 5)),
+		ReceiptMaxAgeMinutes: int(getEnvFloat("RECEIPT_MAX_AGE_MINUTES", 120)),
 		ExportDir:            getEnv("EXPORT_DIR", "./exports"),
 	}
 

@@ -1,0 +1,27 @@
+# StockCount Tenant Console on the box — started by .github/workflows/stockcount_release.yml:
+#   docker compose -p stockcount-console -f deploy/console/docker-compose.yml \
+#     --env-file $CONSOLE_HOME/console.env up -d
+# CONSOLE_IMAGE comes from the workflow (stockcount-console:<release>).
+#
+# The console starts the clients' stacks, so it has the box's docker socket. It is mounted at
+# the same path as on the host (CONSOLE_HOME) so the files it writes are where docker looks.
+services:
+  console:
+    image: ${CONSOLE_IMAGE:?CONSOLE_IMAGE is set by the release workflow}
+    restart: unless-stopped
+    env_file:
+      - ${CONSOLE_HOME:?set CONSOLE_HOME in console.env}/console.env
+    environment:
+      CONSOLE_HOME: ${CONSOLE_HOME}
+      VIRTUAL_HOST: ${CONSOLE_DOMAIN:?set CONSOLE_DOMAIN in console.env}
+      VIRTUAL_PORT: "8090"
+      LETSENCRYPT_HOST: ${CONSOLE_DOMAIN}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${CONSOLE_HOME}:${CONSOLE_HOME}
+    networks: [edge]
+
+networks:
+  edge:
+    external: true
+    name: ${PROXY_NETWORK:-nginx-proxy}

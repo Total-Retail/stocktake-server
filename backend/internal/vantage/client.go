@@ -59,6 +59,10 @@ type Client struct {
 	mu          sync.Mutex
 	accessToken string
 	tokenExpiry time.Time
+
+	// storeIDs caches retailStores storeNo -> id for recordExitCheck (receipts.go).
+	storeIDMu sync.Mutex
+	storeIDs  map[string]string
 }
 
 var _ ls.Backend = (*Client)(nil)

@@ -154,9 +154,9 @@ export const counters = {
     return request<import('@/types').Counter[]>(`/counters${qs ? `?${qs}` : ''}`)
   },
   // Staff page: add a person (an existing number is updated instead) or change one.
-  create: (body: { name: string; mobile: string; can_print_labels: boolean }) =>
+  create: (body: { name: string; mobile: string; can_print_labels: boolean; can_check_receipts: boolean }) =>
     request<import('@/types').Counter>('/counters', { method: 'POST', body: JSON.stringify(body) }),
-  update: (counterId: string, body: { name?: string; mobile?: string; can_print_labels?: boolean }) =>
+  update: (counterId: string, body: { name?: string; mobile?: string; can_print_labels?: boolean; can_check_receipts?: boolean }) =>
     request<import('@/types').Counter>(`/counters/${counterId}`, { method: 'PUT', body: JSON.stringify(body) }),
   // force moves a card that is linked to someone else.
   linkTag: (counterId: string, uid: string, label: string, force = false) =>
@@ -204,4 +204,16 @@ export const ls = {
 
   stores: () =>
     request<Array<{ code: string; name: string }>>('/ls/stores'),
+}
+
+// ── Receipt checks at the exit (29 Nov 2026, Vantage only) ──────────────────────
+// from/to are days (YYYY-MM-DD, Harare), to inclusive; default the last 7 days.
+export const receiptChecks = {
+  list: (f: { store_id?: string; from?: string; to?: string; outcome?: string; receipt_no?: string } = {}) => {
+    const params = new URLSearchParams()
+    Object.entries(f).forEach(([k, v]) => { if (v) params.set(k, v) })
+    const qs = params.toString()
+    return request<import('@/types').ReceiptCheck[]>(`/receipt-checks${qs ? `?${qs}` : ''}`)
+  },
+  get: (id: string) => request<import('@/types').ReceiptCheck>(`/receipt-checks/${id}`),
 }

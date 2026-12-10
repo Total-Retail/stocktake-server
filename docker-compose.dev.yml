@@ -53,8 +53,9 @@ services:
       REDIS_URL: "redis://:${REDIS_PASSWORD}@stocktake-cache:6379"
       JWT_SECRET: ${JWT_SECRET}
       OTP_SECRET: ${OTP_SECRET}
-      SMS_BASE_URL: ${SMS_BASE_URL:-https://sms.localhost.co.zw/api}
+      SMS_BASE_URL: ${SMS_BASE_URL:-https://sms.localhost.co.zw/api/v1/sms}
       SMS_API_KEY: ${SMS_API_KEY}
+      SMS_SENDER: ${SMS_SENDER:-}
       LS_BASE_URL: ${LS_BASE_URL}
       LS_USERNAME: ${LS_USERNAME}
       LS_PASSWORD: ${LS_PASSWORD}

@@ -23,5 +23,9 @@ type Counter struct {
 	// CanCheckReceipts (29 Nov 2026) lets the person use Receipt Check — security / loss
 	// control scanning receipts at the exit — and sign in for it without a stock count.
 	CanCheckReceipts bool      `json:"can_check_receipts" gorm:"not null;default:false"`
+	// CanReportWaste (14 Dec 2026) lets the person report damaged, broken or expired stock;
+	// CanApproveWaste lets them approve or reject what others reported.
+	CanReportWaste  bool `json:"can_report_waste" gorm:"not null;default:false"`
+	CanApproveWaste bool `json:"can_approve_waste" gorm:"not null;default:false"`
 	CreatedAt        time.Time `json:"created_at"`
 }

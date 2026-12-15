@@ -144,6 +144,8 @@ export const reporting = {
 }
 
 // ── Counters & NFC cards ──────────────────────────────────────────────────────
+export type CounterRight = 'can_print_labels' | 'can_check_receipts' | 'can_report_waste' | 'can_approve_waste'
+
 export const counters = {
   // With sessionId: the counters on that session. Each comes with its active card.
   list: (sessionId?: string, q?: string) => {
@@ -154,9 +156,9 @@ export const counters = {
     return request<import('@/types').Counter[]>(`/counters${qs ? `?${qs}` : ''}`)
   },
   // Staff page: add a person (an existing number is updated instead) or change one.
-  create: (body: { name: string; mobile: string; can_print_labels: boolean; can_check_receipts: boolean }) =>
+  create: (body: { name: string; mobile: string } & Record<CounterRight, boolean>) =>
     request<import('@/types').Counter>('/counters', { method: 'POST', body: JSON.stringify(body) }),
-  update: (counterId: string, body: { name?: string; mobile?: string; can_print_labels?: boolean; can_check_receipts?: boolean }) =>
+  update: (counterId: string, body: { name?: string; mobile?: string } & Partial<Record<CounterRight, boolean>>) =>
     request<import('@/types').Counter>(`/counters/${counterId}`, { method: 'PUT', body: JSON.stringify(body) }),
   // force moves a card that is linked to someone else.
   linkTag: (counterId: string, uid: string, label: string, force = false) =>
@@ -168,6 +170,14 @@ export const counters = {
     request(`/counters/${counterId}/tag`, { method: 'DELETE' }),
   tagOwner: (uid: string) =>
     request<import('@/types').Counter>(`/tags/${encodeURIComponent(uid)}`),
+}
+
+// ── Waste reported on the Vantage Suite app (14 Dec 2026) ─────────────────────
+export const wasteRequests = {
+  list: (f: { store_id: string; status: string; from: string; to: string }) =>
+    request<import('@/types').WasteRequest[]>(`/waste-requests?${new URLSearchParams(f)}`),
+  decide: (id: string, approve: boolean, note: string) =>
+    request(`/waste-requests/${id}/${approve ? 'approve' : 'reject'}`, { method: 'POST', body: JSON.stringify({ note }) }),
 }
 
 // ── Shared counting devices ───────────────────────────────────────────────────

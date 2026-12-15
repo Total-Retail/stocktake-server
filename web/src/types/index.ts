@@ -64,6 +64,9 @@ export interface Counter {
   can_print_labels?: boolean
   // May use Receipt Check (security / loss control at the exit), 29 Nov 2026.
   can_check_receipts?: boolean
+  // May report damaged, broken or expired stock, and approve what others reported, 14 Dec 2026.
+  can_report_waste?: boolean
+  can_approve_waste?: boolean
   // The counter's NFC card (GET /counters only): set when one is linked.
   tag_uid?: string | null
   tag_label?: string | null
@@ -331,4 +334,33 @@ export interface ReceiptCheck {
   loss_value: number
   currency_code: string
   lines?: ReceiptCheckLine[]
+}
+
+// Waste reported on the Vantage Suite app (GET /waste-requests), 14 Dec 2026.
+export type WasteStatus = 'pending' | 'approved' | 'rejected' | 'posted'
+
+export interface WasteRequest {
+  id: string
+  request_no: number
+  status: WasteStatus
+  store_no: string
+  store_name: string
+  item_no: string
+  variant_code: string
+  description: string
+  barcode: string
+  quantity: number
+  reported_quantity: number
+  unit_of_measure_code: string
+  reason_code: string
+  reason: string
+  note: string
+  cost_amount: number
+  reported_by: string
+  device_name: string
+  reported_at: string | null
+  decided_by: string
+  decided_at: string | null
+  decision_note: string
+  posted_document_no: string
 }

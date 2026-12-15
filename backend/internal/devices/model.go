@@ -73,6 +73,9 @@ type CounterWithTag struct {
 	CanPrintLabels bool   `json:"can_print_labels"`
 	// CanCheckReceipts: may use Receipt Check at the exit (29 Nov 2026).
 	CanCheckReceipts bool       `json:"can_check_receipts"`
+	// Waste reporting (14 Dec 2026).
+	CanReportWaste  bool `json:"can_report_waste"`
+	CanApproveWaste bool `json:"can_approve_waste"`
 	CreatedAt        time.Time  `json:"created_at"`
 	TagUID           *string    `json:"tag_uid"`
 	TagLabel         *string    `json:"tag_label"`
@@ -100,4 +103,7 @@ type RosterEntry struct {
 	CanPrintLabels bool `json:"can_print_labels"`
 	// CanCheckReceipts: may use Receipt Check (29 Nov 2026; then SessionIDs may be empty too).
 	CanCheckReceipts bool `json:"can_check_receipts"`
+	// Waste reporting (14 Dec 2026).
+	CanReportWaste  bool `json:"can_report_waste"`
+	CanApproveWaste bool `json:"can_approve_waste"`
 }

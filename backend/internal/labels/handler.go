@@ -88,12 +88,14 @@ type person struct {
 	MobileNumber     string
 	CanPrintLabels   bool
 	CanCheckReceipts bool
+	CanReportWaste   bool
+	CanApproveWaste  bool
 }
 
 func (h *Handler) person(c *gin.Context) (*person, error) {
 	var rows []person
 	err := h.db.WithContext(c.Request.Context()).Raw(`
-		SELECT id, name, mobile_number, can_print_labels, can_check_receipts FROM counters WHERE id::text = ?`,
+		SELECT id, name, mobile_number, can_print_labels, can_check_receipts, can_report_waste, can_approve_waste FROM counters WHERE id::text = ?`,
 		c.GetString("user_id")).Scan(&rows).Error
 	if err != nil {
 		return nil, err
@@ -176,7 +178,11 @@ func (h *Handler) Me(c *gin.Context) {
 		// Receipt Check (29 Nov 2026) needs the same Vantage server as label worksheets.
 		"can_check_receipts":       p.CanCheckReceipts,
 		"receipt_checks_available": h.backend != nil,
-		"open_stock_counts":        n,
+		// Waste reporting (14 Dec 2026), the same Vantage server again.
+		"can_report_waste":  p.CanReportWaste,
+		"can_approve_waste": p.CanApproveWaste,
+		"waste_available":   h.backend != nil,
+		"open_stock_counts": n,
 	})
 }
 

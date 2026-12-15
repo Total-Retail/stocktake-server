@@ -120,5 +120,6 @@ func (h *Handler) VerifyOTP(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"token": token, "counter_id": counter.ID, "counter_name": counter.Name,
-		"can_print_labels": counter.CanPrintLabels, "can_check_receipts": counter.CanCheckReceipts})
+		"can_print_labels": counter.CanPrintLabels, "can_check_receipts": counter.CanCheckReceipts,
+		"can_report_waste": counter.CanReportWaste, "can_approve_waste": counter.CanApproveWaste})
 }

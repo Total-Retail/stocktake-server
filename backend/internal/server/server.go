@@ -16,6 +16,7 @@ import (
 	"github.com/totalretail/stocktake/internal/labels"
 	"github.com/totalretail/stocktake/internal/ls"
 	"github.com/totalretail/stocktake/internal/receipts"
+	"github.com/totalretail/stocktake/internal/waste"
 	"github.com/totalretail/stocktake/internal/reporting"
 	"github.com/totalretail/stocktake/internal/session"
 	"github.com/totalretail/stocktake/internal/settings"
@@ -76,6 +77,12 @@ func New(cfg *config.Config, db *gorm.DB) *Server {
 		receiptBackend = vc
 	}
 	receiptsHandler  := receipts.NewHandler(db, receiptBackend, cfg.ReceiptMaxAgeMinutes)
+	// Damaged, broken and expired stock (14 Dec 2026), also Vantage only.
+	var wasteBackend waste.Backend
+	if vc, ok := erpClient.(*vantage.Client); ok {
+		wasteBackend = vc
+	}
+	wasteHandler     := waste.NewHandler(db, wasteBackend)
 
 	router := gin.Default()
 	router.Use(corsMiddleware())
@@ -102,6 +109,7 @@ func New(cfg *config.Config, db *gorm.DB) *Server {
 	settingsHandler.RegisterRoutes(adminRoutes)
 	devicesHandler.RegisterAdminRoutes(adminRoutes)
 	receiptsHandler.RegisterAdminRoutes(adminRoutes)
+	wasteHandler.RegisterAdminRoutes(adminRoutes)
 
 	// Shared-device routes (device token, before a counter has tapped in): who am I, the
 	// carded counters it may let in (for offline taps), and resolving a tapped card.
@@ -120,6 +128,8 @@ func New(cfg *config.Config, db *gorm.DB) *Server {
 	labelsHandler.RegisterCounterRoutes(counterRoutes)
 	// Receipt Check at the exit (/receipts/…), 29 Nov 2026.
 	receiptsHandler.RegisterCounterRoutes(counterRoutes)
+	// Waste reporting and approval (/waste/…), 14 Dec 2026.
+	wasteHandler.RegisterCounterRoutes(counterRoutes)
 
 	// WebSocket (admin only)
 	router.GET("/ws/sessions/:id", middleware.RequireAuth(authSvc, auth.TokenAdmin), hub.ServeWS)
@@ -153,7 +163,7 @@ func systemInfo(cfg *config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		features := []string{"otp_login", "nfc_shared_devices"}
 		if cfg.ERPBackend == config.ERPBackendVantage {
-			features = append(features, "label_worksheets", "receipt_checks")
+			features = append(features, "label_worksheets", "receipt_checks", "waste_requests")
 		}
 		c.JSON(http.StatusOK, gin.H{
 			"service":         "stockcount",

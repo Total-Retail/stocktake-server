@@ -157,13 +157,16 @@ func (h *Handler) CreateCounter(c *gin.Context) {
 		Mobile           string `json:"mobile" binding:"required"`
 		CanPrintLabels   bool   `json:"can_print_labels"`
 		CanCheckReceipts bool   `json:"can_check_receipts"`
+		CanReportWaste   bool   `json:"can_report_waste"`
+		CanApproveWaste  bool   `json:"can_approve_waste"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 	out, err := CreateCounter(c.Request.Context(), h.db, req.Name, auth.NormalizeMobile(req.Mobile),
-		Permissions{PrintLabels: req.CanPrintLabels, CheckReceipts: req.CanCheckReceipts})
+		Permissions{PrintLabels: req.CanPrintLabels, CheckReceipts: req.CanCheckReceipts,
+			ReportWaste: req.CanReportWaste, ApproveWaste: req.CanApproveWaste})
 	if err != nil {
 		fail(c, err)
 		return

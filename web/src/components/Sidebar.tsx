@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { clsx } from 'clsx'
-import { LayoutDashboard, Store, ClipboardList, Users, Settings, LogOut, Smartphone, UserCheck, ShieldCheck } from 'lucide-react'
+import { LayoutDashboard, Store, ClipboardList, Users, Settings, LogOut, Smartphone, UserCheck, ShieldCheck, PackageX } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useErp } from '@/lib/erp'
 
@@ -14,6 +14,8 @@ const NAV = [
   { href: '/staff',        label: 'Staff',        icon: UserCheck },
   // Receipt checks at the exit (29 Nov 2026): Vantage servers only.
   { href: '/receipt-checks', label: 'Receipt checks', icon: ShieldCheck, vantageOnly: true },
+  // Damaged, broken and expired stock (14 Dec 2026): Vantage servers only.
+  { href: '/waste',        label: 'Waste',        icon: PackageX, vantageOnly: true },
   { href: '/devices',      label: 'Devices',      icon: Smartphone },
   { href: '/admin/users',  label: 'Admin users',  icon: Users },
   { href: '/settings',     label: 'Settings',     icon: Settings },

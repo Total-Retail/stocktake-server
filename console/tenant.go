@@ -58,7 +58,7 @@ type BCSettings struct {
 // TuningKeys are the server settings a tenant may override (see docker-compose.yml).
 var TuningKeys = []string{
 	"OTP_EXPIRY_MINUTES", "OTP_MAX_REQUESTS", "COUNTER_TOKEN_HOURS", "ADMIN_TOKEN_HOURS",
-	"DEVICE_TOKEN_DAYS", "VARIANCE_TOLERANCE_PCT", "RECEIPT_MAX_AGE_MINUTES",
+	"DEVICE_TOKEN_DAYS", "VARIANCE_TOLERANCE_PCT", "RECEIPT_MAX_AGE_MINUTES", "RECEIPT_BLIND_CHECK",
 }
 
 var (

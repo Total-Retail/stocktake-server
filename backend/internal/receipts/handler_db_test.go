@@ -146,7 +146,7 @@ func TestReceiptCheckRoutes(t *testing.T) {
 			middleware.ResolveCounter(db),
 			middleware.RequireSessionCounter(db))
 		adminRoutes := r.Group("", middleware.RequireAuth(authSvc, auth.TokenAdmin))
-		h := receipts.NewHandler(db, backend, 120)
+		h := receipts.NewHandler(db, backend, 120, false)
 		h.SetClock(func() time.Time { return now })
 		h.RegisterCounterRoutes(counterRoutes)
 		h.RegisterAdminRoutes(adminRoutes)
@@ -283,7 +283,7 @@ func TestReceiptCheckOnSharedDevice(t *testing.T) {
 		middleware.RequireAuth(authSvc, auth.TokenCounter, auth.TokenDevice),
 		middleware.ResolveCounter(db),
 		middleware.RequireSessionCounter(db))
-	receipts.NewHandler(db, bc, 120).RegisterCounterRoutes(counterRoutes)
+	receipts.NewHandler(db, bc, 120, false).RegisterCounterRoutes(counterRoutes)
 	devTok, _ := authSvc.IssueDeviceToken(dev.ID, dev.TokenVersion, 365)
 	h := &harness{t: t, r: r, tokens: map[string]string{"dev": devTok}}
 

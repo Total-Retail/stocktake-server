@@ -76,7 +76,7 @@ func New(cfg *config.Config, db *gorm.DB) *Server {
 	if vc, ok := erpClient.(*vantage.Client); ok {
 		receiptBackend = vc
 	}
-	receiptsHandler  := receipts.NewHandler(db, receiptBackend, cfg.ReceiptMaxAgeMinutes)
+	receiptsHandler  := receipts.NewHandler(db, receiptBackend, cfg.ReceiptMaxAgeMinutes, cfg.ReceiptBlindCheck)
 	// Damaged, broken and expired stock (14 Dec 2026), also Vantage only.
 	var wasteBackend waste.Backend
 	if vc, ok := erpClient.(*vantage.Client); ok {

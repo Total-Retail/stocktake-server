@@ -9,6 +9,13 @@
 // the same receipt shows as checked at every exit, and loss control report on it in BC
 // and on the portal's Receipt Checks page.
 //
+// Blind check (15 Dec 2026, RECEIPT_BLIND_CHECK, on by default): the lookup says blind,
+// and the app then shows the receipt's warnings but not its items, total or item count.
+// The guard scans everything the customer has and presses Done; only then does the app
+// compare the scans with the receipt (matched, missing, not on the receipt). A blind check
+// is recorded with blind_check among its warning codes, so Business Central and the portal
+// can tell the two kinds of check apart.
+//
 // Who: people with counters.can_check_receipts (portal → Staff), by phone + OTP or by
 // their card on a shared device. Only a Vantage deployment has receipts; on LS Central
 // every route answers 501 receipts_unsupported.
@@ -54,12 +61,15 @@ type Handler struct {
 	db      *gorm.DB
 	backend Backend // nil: this deployment has no receipts (LS Central)
 	maxAge  time.Duration
+	blind   bool
 	now     func() time.Time
 }
 
-// NewHandler: backend nil when the ERP is not Vantage. maxAgeMinutes 0: no old-receipt warning.
-func NewHandler(db *gorm.DB, backend Backend, maxAgeMinutes int) *Handler {
-	return &Handler{db: db, backend: backend, maxAge: time.Duration(maxAgeMinutes) * time.Minute, now: time.Now}
+// NewHandler: backend nil when the ERP is not Vantage. maxAgeMinutes 0: no old-receipt
+// warning. blind: the app checks receipts blind (RECEIPT_BLIND_CHECK, see the package comment).
+func NewHandler(db *gorm.DB, backend Backend, maxAgeMinutes int, blind bool) *Handler {
+	return &Handler{db: db, backend: backend, maxAge: time.Duration(maxAgeMinutes) * time.Minute,
+		blind: blind, now: time.Now}
 }
 
 // SetClock is for tests.
@@ -263,7 +273,10 @@ type ReceiptView struct {
 	RefundedAmount  float64          `json:"refunded_amount"`
 	ExitChecks      ExitCheckSummary `json:"exit_checks"`
 	Warnings        []Warning        `json:"warnings"`
-	Lines           []LineView       `json:"lines"`
+	// Blind: the app hides the lines, total and item count until the guard presses Done.
+	// The lines still come with the lookup, so the comparison works if the network drops.
+	Blind bool       `json:"blind"`
+	Lines []LineView `json:"lines"`
 }
 
 func bcTime(s string) *string {
@@ -336,7 +349,7 @@ func (h *Handler) view(r vantage.Receipt, at *StoreView, names map[string]string
 		NoOfItems: r.NoOfItems, RefundedAmount: r.RefundedAmount,
 		ExitChecks: ExitCheckSummary{Count: r.ExitCheckCount, LastAt: bcTime(r.LastExitCheckAt),
 			LastBy: r.LastExitCheckBy, LastResult: r.LastExitCheckResult, LastStoreNo: r.LastExitCheckStore},
-		Warnings: []Warning{}, Lines: make([]LineView, 0, len(r.Lines)),
+		Warnings: []Warning{}, Blind: h.blind, Lines: make([]LineView, 0, len(r.Lines)),
 	}
 	refunded := r.RefundedAmount > 0
 	for _, l := range r.Lines {
@@ -486,7 +499,8 @@ var (
 		"released": "released", "escalated": "escalated", "till_error": "tillError"}
 	lineStatuses = map[string]string{"ok": "ok", "short": "short", "over": "over", "not_checked": "notChecked"}
 	warningCodes = map[string]bool{"voided": true, "not_a_sale": true, "already_checked": true,
-		"other_store": true, "old_receipt": true, "refunded": true, "offline_lookup": true}
+		"other_store": true, "old_receipt": true, "refunded": true, "offline_lookup": true,
+		"blind_check": true}
 	toSnake = map[string]string{"verified": "verified", "discrepancy": "discrepancy", "receiptNotFound": "receipt_not_found",
 		"paidAtTill": "paid_at_till", "itemsLeft": "items_left", "released": "released", "escalated": "escalated",
 		"tillError": "till_error", "recorded": "recorded", "alreadyProcessed": "already_processed",

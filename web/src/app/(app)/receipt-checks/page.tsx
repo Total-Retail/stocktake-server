@@ -32,6 +32,7 @@ const WARNING: Record<string, string> = {
   old_receipt:     'Old receipt',
   refunded:        'Refunded items',
   offline_lookup:  'Checked offline',
+  blind_check:     'Blind check',
 }
 
 const LINE_STATUS: Record<string, { label: string; color: 'green' | 'red' | 'yellow' | 'gray' }> = {
@@ -232,7 +233,7 @@ export default function ReceiptChecksPage() {
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap gap-1">
                             {c.warnings.map(w => (
-                              <Badge key={w} color={w === 'already_checked' || w === 'voided' || w === 'not_a_sale' ? 'red' : 'yellow'}>
+                              <Badge key={w} color={w === 'already_checked' || w === 'voided' || w === 'not_a_sale' ? 'red' : w === 'blind_check' ? 'gray' : 'yellow'}>
                                 {WARNING[w] ?? w}
                               </Badge>
                             ))}

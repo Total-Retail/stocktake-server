@@ -124,19 +124,18 @@ jobs:
           echo "$RELEASE" > "$CONSOLE_HOME/releases/current.tmp" && mv "$CONSOLE_HOME/releases/current.tmp" "$CONSOLE_HOME/releases/current"
           echo "Current release: $RELEASE"
 
-          if grep -qE "^CONSOLE_ADMIN_PASSWORD_HASH='?\\\$2" "$CONSOLE_HOME/console.env"; then
-            CONSOLE_IMAGE="stockcount-console:$RELEASE" docker compose -p stockcount-console \
-              -f "$src/deploy/console/docker-compose.yml" --env-file "$CONSOLE_HOME/console.env" up -d --remove-orphans
-            for i in $(seq 1 20); do
-              s="$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose -p stockcount-console -f "$src/deploy/console/docker-compose.yml" --env-file "$CONSOLE_HOME/console.env" ps -q console)" 2>/dev/null || true)"
-              [ "$s" = healthy ] && { echo "Console healthy"; break; }
-              [ "$i" = 20 ] && { echo "Console not healthy"; docker logs --tail 40 "$(docker ps -qf name=stockcount-console)"; exit 1; }
-              sleep 3
-            done
-          else
-            echo "::warning::CONSOLE_ADMIN_PASSWORD_HASH is empty in console.env: console not started."
-            echo "  echo 'a-long-password' | docker run --rm -i stockcount-console:$RELEASE hash-password"
+          # No CONSOLE_ADMIN_PASSWORD_HASH and no admin-password.hash: the first visit sets the password.
+          if ! grep -qE "^CONSOLE_ADMIN_PASSWORD_HASH='?\\\$2" "$CONSOLE_HOME/console.env" && [ ! -s "$CONSOLE_HOME/admin-password.hash" ]; then
+            echo "::warning::The console has no password yet: open it now and set one (first sign-in)."
           fi
+          CONSOLE_IMAGE="stockcount-console:$RELEASE" docker compose -p stockcount-console \
+            -f "$src/deploy/console/docker-compose.yml" --env-file "$CONSOLE_HOME/console.env" up -d --remove-orphans
+          for i in $(seq 1 20); do
+            s="$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose -p stockcount-console -f "$src/deploy/console/docker-compose.yml" --env-file "$CONSOLE_HOME/console.env" ps -q console)" 2>/dev/null || true)"
+            [ "$s" = healthy ] && { echo "Console healthy"; break; }
+            [ "$i" = 20 ] && { echo "Console not healthy"; docker logs --tail 40 "$(docker ps -qf name=stockcount-console)"; exit 1; }
+            sleep 3
+          done
 
           # Keep the last 5 releases' code and images; older images go unless a stack still uses them.
           ls -1dt "$CONSOLE_HOME"/src/*/ | tail -n +6 | xargs -r rm -rf

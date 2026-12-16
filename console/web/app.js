@@ -90,7 +90,12 @@ async function route() {
 window.addEventListener('hashchange', route);
 
 // ── sign in ────────────────────────────────────────────────────────────────
-function loginView() {
+async function loginView() {
+  // No password yet: the first visit sets it.
+  try {
+    const s = await api('GET', '/setup');
+    if (s.needed) return setupView(s.user || 'admin');
+  } catch (e) { /* show the sign-in */ }
   const user = h('input', { type: 'text', autocomplete: 'username', value: 'admin' });
   const pw = h('input', { type: 'password', autocomplete: 'current-password' });
   const msg = h('div');
@@ -103,6 +108,25 @@ function loginView() {
     h('h1', {}, 'StockCount Tenant Console'), h('p', { class: 'sub' }, 'Total Retail staff only.'),
     field('Username', user), h('div', { class: 'hint' }), field('Password', pw), msg,
     h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit' }, 'Sign in')));
+  mount(form);
+  pw.focus();
+}
+
+function setupView(username) {
+  const pw = h('input', { type: 'password', autocomplete: 'new-password' });
+  const pw2 = h('input', { type: 'password', autocomplete: 'new-password' });
+  const msg = h('div');
+  const form = h('form', { class: 'card login', onsubmit: async ev => {
+    ev.preventDefault();
+    msg.replaceChildren();
+    if (pw.value !== pw2.value) { msg.replaceChildren(h('div', { class: 'alert err' }, 'The two passwords differ.')); return; }
+    try { await api('POST', '/setup', { password: pw.value }); ME = null; route(); }
+    catch (e) { msg.replaceChildren(errBox(e)); }
+  } },
+    h('h1', {}, 'StockCount Tenant Console'),
+    h('p', { class: 'sub' }, `First sign-in: choose the password for the user ${username} (at least 12 characters).`),
+    field('New password', pw), field('Again', pw2), msg,
+    h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit' }, 'Set password and sign in')));
   mount(form);
   pw.focus();
 }

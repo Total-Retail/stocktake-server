@@ -53,6 +53,8 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 func (a *App) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/login", a.handleLogin)
 	mux.HandleFunc("POST /api/logout", a.handleLogout)
+	mux.HandleFunc("GET /api/setup", a.handleSetupState)
+	mux.HandleFunc("POST /api/setup", a.handleSetup)
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/me", a.me)
 	api.HandleFunc("GET /api/settings", a.getSettings)

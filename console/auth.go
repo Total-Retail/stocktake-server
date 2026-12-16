@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -126,8 +128,13 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad request")
 		return
 	}
+	hash := a.adminHash()
+	if hash == "" {
+		writeErr(w, http.StatusConflict, "Set the console password first.")
+		return
+	}
 	userOK := subtle.ConstantTimeCompare([]byte(in.Username), []byte(a.Cfg.AdminUser)) == 1
-	pwOK := bcrypt.CompareHashAndPassword([]byte(a.Cfg.AdminHash), []byte(in.Password)) == nil
+	pwOK := bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) == nil
 	if !userOK || !pwOK {
 		loginLimit.fail(ip)
 		writeErr(w, http.StatusUnauthorized, "Wrong username or password.")
@@ -135,6 +142,74 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	a.newSession(w, in.Username)
 	writeJSON(w, http.StatusOK, map[string]string{"user": in.Username})
+}
+
+// ── First sign-in ───────────────────────────────────────────────────────────
+//
+// With no CONSOLE_ADMIN_PASSWORD_HASH in console.env, the console's password is set by
+// whoever opens it first (16 Dec 2026): POST /api/setup stores its bcrypt hash in
+// CONSOLE_HOME/admin-password.hash (mode 600) and signs them in. From then on it is an
+// ordinary sign-in, and /api/setup refuses. To start over, delete that file and restart.
+
+// AdminHashFile holds the password set at first sign-in.
+const AdminHashFile = "admin-password.hash"
+
+var adminMu sync.RWMutex
+
+func (a *App) adminHash() string {
+	adminMu.RLock()
+	defer adminMu.RUnlock()
+	return a.Cfg.AdminHash
+}
+
+// LoadAdminHash reads the password set at first sign-in ("" when there is none yet).
+func LoadAdminHash(home string) string {
+	b, err := os.ReadFile(filepath.Join(home, AdminHashFile))
+	if err != nil {
+		return ""
+	}
+	if h := strings.TrimSpace(string(b)); strings.HasPrefix(h, "$2") {
+		return h
+	}
+	return ""
+}
+
+func (a *App) handleSetupState(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"needed": a.adminHash() == "", "user": a.Cfg.AdminUser})
+}
+
+func (a *App) handleSetup(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("X-Console") != "1" {
+		writeErr(w, http.StatusForbidden, "missing X-Console header")
+		return
+	}
+	var in struct{ Password string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad request")
+		return
+	}
+	if len([]rune(in.Password)) < 12 {
+		writeErr(w, http.StatusBadRequest, "Use at least 12 characters.")
+		return
+	}
+	adminMu.Lock()
+	defer adminMu.Unlock()
+	if a.Cfg.AdminHash != "" {
+		writeErr(w, http.StatusConflict, "The console password is already set; sign in.")
+		return
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), 12)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := os.WriteFile(filepath.Join(a.Cfg.Home, AdminHashFile), append(hash, '\n'), 0o600); err != nil {
+		writeErr(w, http.StatusInternalServerError, "Could not save the password: "+err.Error())
+		return
+	}
+	a.Cfg.AdminHash = string(hash)
+	a.newSession(w, a.Cfg.AdminUser)
+	writeJSON(w, http.StatusOK, map[string]string{"user": a.Cfg.AdminUser})
 }
 
 func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {

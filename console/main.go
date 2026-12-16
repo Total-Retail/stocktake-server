@@ -56,8 +56,14 @@ func main() {
 		Addr:          env("CONSOLE_ADDR", ":8090"),
 		SecureCookies: env("SECURE_COOKIES", "true") == "true",
 	}
-	if cfg.AdminHash == "" || !strings.HasPrefix(cfg.AdminHash, "$2") {
+	if cfg.AdminHash != "" && !strings.HasPrefix(cfg.AdminHash, "$2") {
 		log.Fatal("CONSOLE_ADMIN_PASSWORD_HASH must be a bcrypt hash (see deploy/console/README.md)")
+	}
+	if cfg.AdminHash == "" {
+		cfg.AdminHash = LoadAdminHash(cfg.Home)
+	}
+	if cfg.AdminHash == "" {
+		log.Printf("No console password yet: the first person to open the console sets it.")
 	}
 	if !domainRe.MatchString(cfg.BaseDomain) {
 		log.Fatalf("BASE_DOMAIN %q is not a domain", cfg.BaseDomain)

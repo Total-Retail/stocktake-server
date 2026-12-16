@@ -6,12 +6,11 @@ and **Publish**. Publishing starts the client's own stack on this box (database,
 portal, nginx) at `https://<subdomain>.stockcount.totalretailzw.com`, behind nginx-proxy, with a
 Let's Encrypt certificate from acme-companion.
 
-The console itself is at `CONSOLE_DOMAIN` (`https://console.72-60-20-70.sslip.io` until DNS can be
-changed, then `https://console.stockcount.totalretailzw.com`).
+The console itself is at `CONSOLE_DOMAIN`: `https://console.stockcount.totalretailzw.com` (the
+wildcard `*.stockcount.totalretailzw.com` points at the box since 16 Dec 2026).
 
 Code: `console/` (Go, no database: one folder per client under `CONSOLE_HOME/tenants`).
-Release and console deploy: `.github/workflows/stockcount_release.yml` (written to
-`deploy/console/stockcount_release.yml`: move it into `.github/workflows/` before committing).
+Release and console deploy: `.github/workflows/stockcount_release.yml`.
 
 ## How it works
 
@@ -43,8 +42,8 @@ server setup at the new address (the old one stops answering).
 
 ## One-time setup
 
-1. **DNS** (when possible): an A record `*.stockcount.totalretailzw.com` → 72.60.20.70, then use
-   subdomains and set `CONSOLE_DOMAIN=console.stockcount.totalretailzw.com`. Until then, see above.
+1. **DNS**: an A record `*.stockcount.totalretailzw.com` → 72.60.20.70 (done 16 Dec 2026); clients
+   use subdomains and `CONSOLE_DOMAIN=console.stockcount.totalretailzw.com`.
 2. **Total Retail app registration** (Entra, Total Retail's tenant): *Accounts in any organizational
    directory* (multi-tenant), a client secret, API permission *Dynamics 365 Business Central →
    Application → API.ReadWrite.All*. Put its client id and secret on the console's **Settings** page.
@@ -57,9 +56,9 @@ server setup at the new address (the old one stops answering).
    # copy console.env.example there as console.env, chmod 600, fill it in:
    openssl rand -hex 32                     # SESSION_KEY
    ```
-   The password hash needs the console image, so fill `CONSOLE_ADMIN_PASSWORD_HASH` after the first
-   release run (step 5): `echo 'a-long-password' | docker run --rm -i stockcount-console:<release> hash-password`,
-   then run the workflow again (or `docker compose ... up -d`).
+   Leave `CONSOLE_ADMIN_PASSWORD_HASH` empty: the first person to open the console sets the password
+   (stored as `CONSOLE_HOME/admin-password.hash`, mode 600; delete it and restart the console to set
+   it again). Or put a hash there: `echo 'a-long-password' | docker run --rm -i stockcount-console:<release> hash-password`.
 4. **GitHub**: an environment **stockcount-box** with secret `SSH_PRIVATE_KEY` (the devtr key) and
    variables `SSH_HOST=72.60.20.70`, `SSH_USER=dev`, `SSH_PORT` (22), `SSH_KNOWN_HOSTS`
    (`ssh-keyscan -H 72.60.20.70`), `CONSOLE_HOME=/home/dev/stockcount`.

@@ -128,7 +128,8 @@ jobs:
           if ! grep -qE "^CONSOLE_ADMIN_PASSWORD_HASH='?\\\$2" "$CONSOLE_HOME/console.env" && [ ! -s "$CONSOLE_HOME/admin-password.hash" ]; then
             echo "::warning::The console has no password yet: open it now and set one (first sign-in)."
           fi
-          CONSOLE_IMAGE="stockcount-console:$RELEASE" docker compose -p stockcount-console \
+          export CONSOLE_IMAGE="stockcount-console:$RELEASE" # also needed by the health check below
+          docker compose -p stockcount-console \
             -f "$src/deploy/console/docker-compose.yml" --env-file "$CONSOLE_HOME/console.env" up -d --remove-orphans
           for i in $(seq 1 20); do
             s="$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose -p stockcount-console -f "$src/deploy/console/docker-compose.yml" --env-file "$CONSOLE_HOME/console.env" ps -q console)" 2>/dev/null || true)"
